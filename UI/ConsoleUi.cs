@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using CongratulationsApp.Domain;
 using CongratulationsApp.Services;
 
 namespace CongratulationsApp.UI
@@ -7,19 +8,21 @@ namespace CongratulationsApp.UI
     public class ConsoleUi
     {
         private readonly IReminderService _service;
+        private readonly IPasswordGenerator _passwordGenerator;
         private bool _isRunning = true;
 
-        public ConsoleUi(IReminderService service)
+        // Обновленный конструктор: теперь принимает и сервис напоминаний, и генератор
+        public ConsoleUi(IReminderService service, IPasswordGenerator passwordGenerator)
         {
             _service = service;
+            _passwordGenerator = passwordGenerator;
         }
 
         public void Run()
         {
-            ShowUpcoming(); 
-
             while (_isRunning)
             {
+                ShowUpcoming();
                 ShowMenu();
                 string choice = Console.ReadLine();
                 ProcessChoice(choice);
@@ -74,6 +77,7 @@ namespace CongratulationsApp.UI
             Console.WriteLine("2. Добавить запись");
             Console.WriteLine("3. Редактировать запись");
             Console.WriteLine("4. Удалить запись");
+            Console.WriteLine("5. Сгенерировать новый пароль");
             Console.WriteLine("0. Выход");
             Console.Write("Ваш выбор: ");
             Console.ResetColor();
@@ -81,27 +85,21 @@ namespace CongratulationsApp.UI
 
         private void ProcessChoice(string choice)
         {
-            Console.WriteLine();
             switch (choice)
             {
                 case "1": ShowAll(); break;
                 case "2": AddRecord(); break;
                 case "3": EditRecord(); break;
                 case "4": DeleteRecord(); break;
-                case "0":
+                case "5": GeneratePasswordMenu(); break;
+                case "0": 
                     _service.SaveChanges();
-                    _isRunning = false;
+                    _isRunning = false; 
                     break;
                 default:
-                    Console.WriteLine("Неверный ввод. Попробуйте снова.");
+                    Console.WriteLine("Неверный выбор. Нажмите любую клавишу.");
+                    Console.ReadKey();
                     break;
-            }
-            if (_isRunning && choice != "1") 
-            {
-                Console.WriteLine("\nНажмите любую клавишу для продолжения...");
-                Console.ReadKey();
-                Console.Clear();
-                ShowUpcoming();
             }
         }
 
@@ -109,105 +107,176 @@ namespace CongratulationsApp.UI
         {
             Console.Clear();
             Console.ForegroundColor = ConsoleColor.Cyan;
-            Console.WriteLine("=== ПОЛНЫЙ СПИСОК ЗАМЕН ПАРОЛЕЙ ===\n");
+            Console.WriteLine("=== ВСЕ ЗАПИСИ ===\n");
             Console.ResetColor();
 
-            var all = _service.GetAllSorted().ToList();
-            if (!all.Any()) { Console.WriteLine("Список пуст.\n"); return; }
-
-            foreach (var r in all) Console.WriteLine(r);
+            var records = _service.GetAllSorted().ToList();
+            if (!records.Any())
+            {
+                Console.WriteLine("Список пуст.");
+            }
+            else
+            {
+                foreach (var record in records)
+                {
+                    Console.WriteLine($"ID: {record.Id} | {record}");
+                }
+            }
+            
             Console.WriteLine("\nНажмите любую клавишу для возврата в меню...");
             Console.ReadKey();
-            Console.Clear();
-            ShowUpcoming();
         }
 
         private void AddRecord()
         {
-            Console.WriteLine("--- Добавление новой записи ---");
-            Console.Write("Имя человека/сотрудника: ");
+            Console.Clear();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("=== ДОБАВЛЕНИЕ ЗАПИСИ ===");
+            Console.ResetColor();
+
+            Console.Write("Имя (кому принадлежит): ");
             string name = Console.ReadLine();
 
-            Console.Write("Система/Сервис (например: Corporate VPN): ");
+            Console.Write("Система (почта, VPN и т.д.): ");
             string system = Console.ReadLine();
 
-            Console.Write("Дата замены пароля (гггг-мм-дд): ");
+            Console.Write("Дата смены (ДД.ММ.ГГГГ): ");
             if (DateTime.TryParse(Console.ReadLine(), out DateTime date))
             {
-                _service.AddRecord(name, system, date);
-                _service.SaveChanges();
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("Запись успешно добавлена!");
-                Console.ResetColor();
+                try
+                {
+                    _service.AddRecord(name, system, date);
+                    _service.SaveChanges();
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("Запись успешно добавлена!");
+                }
+                catch (Exception ex)
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine($"Ошибка: {ex.Message}");
+                }
             }
             else
             {
                 Console.ForegroundColor = ConsoleColor.Red;
-                Console.WriteLine("Ошибка: Неверный формат даты.");
-                Console.ResetColor();
+                Console.WriteLine("Неверный формат даты.");
             }
+
+            Console.ResetColor();
+            Console.WriteLine("Нажмите любую клавишу...");
+            Console.ReadKey();
         }
 
         private void EditRecord()
         {
-            Console.WriteLine("--- Редактирование записи ---");
-            var all = _service.GetAllSorted().ToList();
-            if (!all.Any()) { Console.WriteLine("Список пуст, нечего редактировать."); return; }
+            Console.Clear();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("=== РЕДАКТИРОВАНИЕ ЗАПИСИ ===");
+            Console.ResetColor();
 
-            foreach (var r in all) Console.WriteLine($"ID: {r.Id} | {r}");
-            
-            Console.Write("\nВведите ID записи для редактирования: ");
+            Console.Write("Введите ID записи для редактирования: ");
             if (Guid.TryParse(Console.ReadLine(), out Guid id))
             {
-                var existing = all.FirstOrDefault(r => r.Id == id);
-                if (existing == null) { Console.WriteLine("Запись не найдена."); return; }
-
-                Console.WriteLine($"Текущие значения: {existing}");
-                Console.Write("Новое имя (Enter, чтобы оставить текущее): ");
-                string newName = Console.ReadLine();
-                if (string.IsNullOrWhiteSpace(newName)) newName = existing.Name;
-
-                Console.Write("Новая система (Enter, чтобы оставить текущую): ");
-                string newSystem = Console.ReadLine();
-                if (string.IsNullOrWhiteSpace(newSystem)) newSystem = existing.System;
-
-                Console.Write("Новая дата (гггг-мм-дд, Enter, чтобы оставить текущую): ");
-                string dateInput = Console.ReadLine();
-                DateTime newDate = existing.ChangeDate;
-                if (!string.IsNullOrWhiteSpace(dateInput) && !DateTime.TryParse(dateInput, out newDate))
+                var record = _service.GetAllSorted().FirstOrDefault(r => r.Id == id);
+                if (record == null)
                 {
                     Console.ForegroundColor = ConsoleColor.Red;
-                    Console.WriteLine("Ошибка формата даты. Дата останется прежней.");
-                    Console.ResetColor();
+                    Console.WriteLine("Запись не найдена.");
                 }
+                else
+                {
+                    Console.WriteLine($"Текущие данные: {record}");
+                    Console.WriteLine("(Нажмите Enter, чтобы оставить поле без изменений)\n");
 
-                _service.UpdateRecord(id, newName, newSystem, newDate);
-                _service.SaveChanges();
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("Запись успешно обновлена!");
-                Console.ResetColor();
+                    Console.Write($"Новое имя [{record.Name}]: ");
+                    string name = Console.ReadLine();
+                    if (string.IsNullOrWhiteSpace(name)) name = record.Name;
+
+                    Console.Write($"Новая система [{record.System}]: ");
+                    string system = Console.ReadLine();
+                    if (string.IsNullOrWhiteSpace(system)) system = record.System;
+
+                    Console.Write($"Новая дата [{record.ChangeDate:dd.MM.yyyy}]: ");
+                    string dateStr = Console.ReadLine();
+                    DateTime date = DateTime.TryParse(dateStr, out DateTime parsedDate) ? parsedDate : record.ChangeDate;
+
+                    try
+                    {
+                        _service.UpdateRecord(id, name, system, date);
+                        _service.SaveChanges();
+                        Console.ForegroundColor = ConsoleColor.Green;
+                        Console.WriteLine("Запись успешно обновлена!");
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.ForegroundColor = ConsoleColor.Red;
+                        Console.WriteLine($"Ошибка: {ex.Message}");
+                    }
+                }
             }
-            else Console.WriteLine("Неверный формат ID.");
+            else
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine("Неверный формат ID.");
+            }
+
+            Console.ResetColor();
+            Console.WriteLine("Нажмите любую клавишу...");
+            Console.ReadKey();
         }
 
         private void DeleteRecord()
         {
-            Console.WriteLine("--- Удаление записи ---");
-            var all = _service.GetAllSorted().ToList();
-            if (!all.Any()) { Console.WriteLine("Список пуст, нечего удалять."); return; }
+            Console.Clear();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("=== УДАЛЕНИЕ ЗАПИСИ ===");
+            Console.ResetColor();
 
-            foreach (var r in all) Console.WriteLine($"ID: {r.Id} | {r}");
-
-            Console.Write("\nВведите ID записи для удаления: ");
+            Console.Write("Введите ID записи для удаления: ");
             if (Guid.TryParse(Console.ReadLine(), out Guid id))
             {
                 _service.DeleteRecord(id);
                 _service.SaveChanges();
                 Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("Запись удалена (если существовала).");
-                Console.ResetColor();
+                Console.WriteLine("Запись удалена (если она существовала).");
             }
-            else Console.WriteLine("Неверный формат ID.");
+            else
+            {
+                Console.ForegroundColor = ConsoleColor.Red;
+                Console.WriteLine("Неверный формат ID.");
+            }
+
+            Console.ResetColor();
+            Console.WriteLine("Нажмите любую клавишу...");
+            Console.ReadKey();
+        }
+
+        private void GeneratePasswordMenu()
+        {
+            Console.Clear();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("=== ГЕНЕРАТОР ПАРОЛЕЙ ===");
+            Console.ResetColor();
+
+            Console.Write("Введите длину пароля (по умолчанию 16): ");
+            string lengthInput = Console.ReadLine();
+            int length = int.TryParse(lengthInput, out int parsedLength) ? parsedLength : 16;
+
+            Console.Write("Использовать спецсимволы? (y/n, по умолчанию y): ");
+            string specialInput = Console.ReadLine()?.ToLower();
+            bool useSpecial = specialInput != "n";
+
+            // Вызываем сервис генерации
+            string newPassword = _passwordGenerator.Generate(length, useSpecial);
+
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.WriteLine("\n========================================");
+            Console.WriteLine($"Сгенерированный пароль: {newPassword}");
+            Console.WriteLine("========================================\n");
+            Console.ResetColor();
+            
+            Console.WriteLine("Скопируйте пароль. Нажмите любую клавишу для возврата в меню...");
+            Console.ReadKey();
         }
     }
 }

@@ -1,0 +1,17 @@
+# Папки компиляции
+bin/
+obj/
+
+# Файлы логов
+*.log
+
+# Файлы конфигурации (если храните там пароли/ключи)
+secrets.json
+appsettings.Development.json
+data.json
+
+# Файлы настроек IDE (Visual Studio, Rider)
+.vs/
+.idea/
+*.user
+*.suo
